@@ -19,15 +19,17 @@ import java.util.concurrent.ThreadLocalRandom;
 /**
  * Concierge API client. Thread-safe; build one and reuse it.
  *
- * <p>Unset options fall back to CONCIERGE_API_KEY, CONCIERGE_MCP_KEY, CONCIERGE_GUILD_ID, CONCIERGE_BASE_URL.
+ * <p>Unset options fall back to CONCIERGE_API_KEY, CONCIERGE_MCP_KEY, CONCIERGE_GUILD_ID, CONCIERGE_BASE_URL,
+ * CONCIERGE_ACCOUNT_TOKEN.
  */
 public final class ConciergeClient {
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.2.0";
     static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final String apiKey;
     private final String mcpKey;
     private final String guildId;
+    private final String accountToken;
     private final String baseUrl;
     private final Duration timeout;
     private final int maxRetries;
@@ -42,11 +44,13 @@ public final class ConciergeClient {
     private final Resources.Analytics analytics = new Resources.Analytics(this);
     private final Resources.Csat csat = new Resources.Csat(this);
     private final Tools tools = new Tools(this);
+    private final Resources.Account account = new Resources.Account(this);
 
     private ConciergeClient(Builder b) {
         this.apiKey = b.apiKey != null ? b.apiKey : env("CONCIERGE_API_KEY");
         this.mcpKey = b.mcpKey != null ? b.mcpKey : env("CONCIERGE_MCP_KEY");
         this.guildId = b.guildId != null ? b.guildId : env("CONCIERGE_GUILD_ID");
+        this.accountToken = b.accountToken != null ? b.accountToken : env("CONCIERGE_ACCOUNT_TOKEN");
         String base = b.baseUrl != null ? b.baseUrl : env("CONCIERGE_BASE_URL");
         this.baseUrl = (base != null ? base : "https://api.conciergetickets.net").replaceAll("/+$", "");
         this.timeout = b.timeout;
@@ -68,6 +72,8 @@ public final class ConciergeClient {
     public Resources.Analytics analytics() { return analytics; }
     public Resources.Csat csat() { return csat; }
     public Tools tools() { return tools; }
+    /** Dashboard routes, authenticated with the account token (cpat_). */
+    public Resources.Account account() { return account; }
 
     public String baseUrl() { return baseUrl; }
     public String apiKey() { return apiKey; }
@@ -81,7 +87,17 @@ public final class ConciergeClient {
      */
     public JsonNode request(String method, String path, Map<String, ?> query, Object body) {
         if (apiKey == null) throw new IllegalStateException("Missing API key: set apiKey or CONCIERGE_API_KEY");
-        StringBuilder url = new StringBuilder(baseUrl).append("/api/v1/ext/").append(enc(requireGuild())).append(path);
+        return call(method, "/api/v1/ext/" + enc(requireGuild()) + path, apiKey, query, body);
+    }
+
+    /** Call a dashboard route under /api/v1 with the account token. Use {@link #account()}. */
+    JsonNode accountRequest(String method, String path, Map<String, ?> query, Object body) {
+        if (accountToken == null) throw new IllegalStateException("Missing account token: set accountToken or CONCIERGE_ACCOUNT_TOKEN");
+        return call(method, "/api/v1/" + path.replaceFirst("^/+", ""), accountToken, query, body);
+    }
+
+    private JsonNode call(String method, String path, String key, Map<String, ?> query, Object body) {
+        StringBuilder url = new StringBuilder(baseUrl).append(path);
         char sep = '?';
         if (query != null) {
             for (Map.Entry<String, ?> e : query.entrySet()) {
@@ -93,7 +109,7 @@ public final class ConciergeClient {
         String json = body == null ? null : toJson(body);
         HttpResponse<String> res = send(() -> {
             HttpRequest.Builder r = HttpRequest.newBuilder(URI.create(url.toString()))
-                    .header("Authorization", "Bearer " + apiKey)
+                    .header("Authorization", "Bearer " + key)
                     .header("Accept", "application/json");
             if (json != null) {
                 r.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(json));
@@ -176,7 +192,7 @@ public final class ConciergeClient {
     }
 
     public static final class Builder {
-        private String apiKey, mcpKey, guildId, baseUrl;
+        private String apiKey, mcpKey, guildId, baseUrl, accountToken;
         private Duration timeout = Duration.ofSeconds(30);
         private int maxRetries = 2;
         private HttpClient httpClient;
@@ -184,6 +200,8 @@ public final class ConciergeClient {
         public Builder apiKey(String v) { apiKey = v; return this; }
         public Builder mcpKey(String v) { mcpKey = v; return this; }
         public Builder guildId(String v) { guildId = v; return this; }
+        /** Account token (cpat_), used only for {@link ConciergeClient#account()}. */
+        public Builder accountToken(String v) { accountToken = v; return this; }
         public Builder baseUrl(String v) { baseUrl = v; return this; }
         public Builder timeout(Duration v) { timeout = v; return this; }
         public Builder maxRetries(int v) { maxRetries = v; return this; }

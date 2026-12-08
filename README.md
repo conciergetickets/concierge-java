@@ -8,7 +8,7 @@ Java SDK for [Concierge](https://conciergetickets.net), the Discord-native suppo
 <dependency>
   <groupId>net.conciergetickets</groupId>
   <artifactId>concierge-java</artifactId>
-  <version>0.1.0</version>
+  <version>0.2.0</version>
 </dependency>
 ```
 
@@ -62,6 +62,24 @@ concierge.csat().responses(20, 4);
 ```
 
 Anything else: `concierge.request("GET", "/tickets", Map.of("limit", 5), null)`.
+
+## Account token (full account access)
+
+An account token (`cpat_...`, created in the dashboard or via `createToken`) acts as you on every dashboard route (`/api/v1/auth/*`, `/api/v1/guilds/{guildId}/*`) across all servers you manage. It is only sent on these routes; it is not accepted on the `/ext/` REST API. Falls back to `CONCIERGE_ACCOUNT_TOKEN`. Treat it like a password.
+
+```java
+ConciergeClient client = ConciergeClient.builder().accountToken("cpat_...").build();
+
+JsonNode me = client.account().me();
+JsonNode guilds = client.account().guilds(); // 502 if your Discord session expired
+JsonNode created = client.account().createToken("ci"); // "token" is shown once
+client.account().listTokens();
+client.account().revokeToken(created.path("id").asText());
+
+// Any dashboard route, path relative to /api/v1
+JsonNode panels = client.account().request("GET", "/guilds/123/panels", null, null);
+client.account().request("PATCH", "/guilds/123/panels/p1", Map.of("name", "Support"), null);
+```
 
 ## Tools API
 

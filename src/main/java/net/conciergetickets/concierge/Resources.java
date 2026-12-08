@@ -101,4 +101,23 @@ public final class Resources {
         public JsonNode summary() { return c.request("GET", "/csat", null, null); }
         public JsonNode responses(Integer limit, Integer minRating) { return c.request("GET", "/csat/responses", q("limit", limit, "minRating", minRating), null); }
     }
+
+    /** Dashboard routes authenticated with an account token (cpat_), acting as its owner across all their servers. */
+    public static final class Account {
+        private final ConciergeClient c;
+        Account(ConciergeClient c) { this.c = c; }
+
+        public JsonNode me() { return request("GET", "/auth/me", null, null); }
+        /** May fail with 502 if the owner's Discord session expired. */
+        public JsonNode guilds() { return request("GET", "/auth/guilds", null, null); }
+        public JsonNode listTokens() { return request("GET", "/auth/tokens", null, null); }
+        /** @return {@code {id, name, token, prefix, createdAt}}; the token is shown only once */
+        public JsonNode createToken(String name) { return request("POST", "/auth/tokens", Map.of("name", name), null); }
+        public void revokeToken(String id) { request("DELETE", "/auth/tokens" + seg(id), null, null); }
+
+        /** Any dashboard route; {@code path} is relative to /api/v1, e.g. {@code "/guilds/123/panels"}. body and query may be null. */
+        public JsonNode request(String method, String path, Object body, Map<String, ?> query) {
+            return c.accountRequest(method, path, query, body);
+        }
+    }
 }

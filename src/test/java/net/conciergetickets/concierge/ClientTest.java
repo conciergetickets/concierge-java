@@ -95,4 +95,31 @@ class ClientTest {
     void defaultBaseUrl() {
         assertEquals("https://api.conciergetickets.net", ConciergeClient.builder().apiKey("k").build().baseUrl());
     }
+
+    @Test
+    void accountUsesAccountTokenOnDashboardRoutes() throws Exception {
+        try (FakeServer s = new FakeServer().enqueue(200, "{\"id\":\"u1\"}").enqueue(503, "")
+                .enqueue(200, "{\"id\":\"k1\",\"token\":\"cpat_x\"}").enqueue(204, "").enqueue(200, "[]")) {
+            ConciergeClient c = ConciergeClient.builder().accountToken("cpat_test").maxRetries(1)
+                    .baseUrl("http://127.0.0.1:" + s.port()).build();
+            assertEquals("u1", c.account().me().path("id").asText());
+            assertEquals("/api/v1/auth/me", s.requests.get(0).uri());
+            assertEquals("Bearer cpat_test", s.requests.get(0).headers().getFirst("Authorization"));
+            assertEquals("cpat_x", c.account().createToken("ci").path("token").asText());
+            assertEquals("{\"name\":\"ci\"}", s.requests.get(2).body());
+            c.account().revokeToken("k1");
+            assertEquals("DELETE", s.requests.get(3).method());
+            assertEquals("/api/v1/auth/tokens/k1", s.requests.get(3).uri());
+            c.account().request("GET", "/guilds/9/panels", null, Map.of("limit", 2));
+            assertEquals("/api/v1/guilds/9/panels?limit=2", s.requests.get(4).uri());
+        }
+    }
+
+    @Test
+    void accountMissingTokenThrows() throws Exception {
+        try (FakeServer s = new FakeServer()) {
+            IllegalStateException e = assertThrows(IllegalStateException.class, () -> s.client().account().me());
+            assertTrue(e.getMessage().contains("CONCIERGE_ACCOUNT_TOKEN"));
+        }
+    }
 }

@@ -52,6 +52,8 @@ final class FakeServer implements AutoCloseable {
 
     ConciergeClient client() { return client(2); }
 
+    int port() { return server.getAddress().getPort(); }
+
     @Override
     public void close() { server.stop(0); }
 }
